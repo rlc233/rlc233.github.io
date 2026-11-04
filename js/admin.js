@@ -4,7 +4,7 @@ import { watermark } from './watermark.js';
 import { kindOf, extOf, ACCEPT, MAX_VIDEO_MB, videoMime } from './media.js';
 
 export const shell = (inner) => `
-<header class="top"><a class="brand" href="#/">RLC233</a><span class="sub">Panel de administración</span><a class="btn ghost help" href="#/ayuda" title="Ayuda" aria-label="Ayuda">?</a><button class="btn ghost" id="logout">Cerrar sesión</button></header>
+<header class="top"><a class="brand" href="#/"><img class="logo" src="icons/rlc_negro.png" alt="RLC233"></a><span class="sub">Panel de administración</span><a class="btn ghost help" href="#/ayuda" title="Ayuda" aria-label="Ayuda">?</a><button class="btn ghost" id="logout">Cerrar sesión</button></header>
 <main class="wrap">${inner}</main>`;
 
 export function bindShell() {
@@ -52,7 +52,7 @@ async function r2Delete(keys) {
 // ---------------- LOGIN ----------------
 export function renderLogin(app, msg = '') {
   app.innerHTML = `
-  <div class="login"><div class="brand big">RLC233</div>
+  <div class="login"><div class="brand big"><img class="logo" src="icons/rlc_negro.png" alt="RLC233"></div>
   <form class="cd lform" id="lf">
     <h1 class="serif">Acceso administradora</h1>
     ${msg ? `<p class="err">${esc(msg)}</p>` : ''}

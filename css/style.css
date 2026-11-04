@@ -30,6 +30,11 @@ textarea.in{height:auto;padding:12px 14px}
 .top{display:flex;align-items:center;gap:16px;padding:20px 56px;padding-top:max(20px,env(safe-area-inset-top));border-bottom:1px solid var(--line)}
 .brand{font:600 30px 'Cormorant Garamond',serif;letter-spacing:.12em;text-decoration:none;color:var(--acc)}
 .brand.big{font-size:44px;text-align:center;margin-bottom:24px}
+/* logo (imagen) en lugar del texto RLC233 */
+.brand{display:inline-flex;align-items:center;line-height:0}
+.brand .logo{display:block;height:64px;width:auto;max-width:100%}
+.brand.big{display:flex;justify-content:center}
+.brand.big .logo{height:140px}
 .sub{font-size:13px;color:var(--mut);margin-right:auto}
 .wrap{padding:36px 56px;max-width:1280px;margin:0 auto}
 .rowhead{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:24px}
@@ -114,7 +119,7 @@ img{-webkit-user-drag:none}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media print{.noprot,.lbback{display:none!important}}
 @media(max-width:900px){
- .top,.chead{padding:16px 20px}.wrap{padding:24px 20px}.rowhead h1{font-size:34px}.tools .in{width:100%}
+ .top,.chead{padding:16px 20px}.brand .logo{height:48px}.brand.big .logo{height:100px}.wrap{padding:24px 20px}.rowhead h1{font-size:34px}.tools .in{width:100%}
  .cols,.cwrap,.two{flex-direction:column}.cols>form,.side,.two .w200{width:100%}
  .cwrap{padding:20px 20px 90px;gap:28px}.grid{grid-template-columns:repeat(2,1fr);gap:12px}.side{position:static}
  .chead{flex-wrap:wrap}.ctitle{order:3;width:100%;text-align:left}.gtitle{font-size:26px}.pill{display:none}
