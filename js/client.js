@@ -54,7 +54,7 @@ export async function renderClient(app, token, preview = false) {
     },
   };
 
-  const box = (html) => { app.innerHTML = `<div class="cmsg"><div class="brand big">${esc(CONFIG.BRAND)}</div>${html}</div>`; };
+  const box = (html) => { app.innerHTML = `<div class="cmsg"><div class="brand big"><img class="logo" src="icons/rlc_negro.png" alt="${esc(CONFIG.BRAND)}"></div>${html}</div>`; };
 
   function askPin(wrong) {
     sessionStorage.removeItem(pinKey);
@@ -85,7 +85,7 @@ export async function renderClient(app, token, preview = false) {
   function buildLayout() {
     const a = info.access, g = info.gallery;
     app.innerHTML = `
-    <header class="chead"><div class="brand">${esc(CONFIG.BRAND)}</div>
+    <header class="chead"><div class="brand"><img class="logo" src="icons/rlc_negro.png" alt="${esc(CONFIG.BRAND)}"></div>
       <div class="ctitle"><div class="serif gtitle">${esc(g.name)}</div><div class="muted sm">${esc(a.name)}</div></div>
       <div class="pill" id="pill"></div></header>
     <div id="banner"></div>
