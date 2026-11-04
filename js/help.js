@@ -40,7 +40,7 @@ const SECTIONS = [
 <li>En la pantalla principal pulsa <b>+ Nueva galería</b>.</li>
 <li><b>Nombre</b>: el que quieras, por ejemplo «Boda Juan y Pepa». Solo lo ves tú y lo ve el cliente en la parte de arriba de su galería.</li>
 <li><b>Precio foto extra (€)</b>: lo que cuesta cada foto que el cliente elija por encima de su límite. Escribe solo números (admite coma o punto, y hasta 2 decimales: 8 o 8,50). <b>Si lo dejas vacío, esa galería no admite extras</b> y el cliente nunca podrá pasarse de su límite.</li>
-<li><b>Fotos</b>: arrastra las fotos a la zona punteada o pulsa para elegirlas. Máximo <b>500 por galería</b>. Solo se aceptan imágenes (JPG, PNG…).</li>
+<li><b>Fotos</b>: arrastra las fotos a la zona punteada o pulsa para elegirlas. Máximo <b>500 por galería</b>. Se aceptan fotos (JPG, PNG, HEIC, RAW como DNG…) y vídeos (MOV, MP4…); mira el apartado «Formatos de archivo».</li>
 <li>Pulsa <b>Crear galería</b> y espera. Verás una barra de progreso («Subiendo 184 de 312 fotos…»). <b>No cierres la pestaña</b> hasta que termine.</li>
 </ol>
 <h3>Qué hace la web con tus fotos</h3>
@@ -54,6 +54,16 @@ const SECTIONS = [
 <li>Si alguna foto no se sube, te saldrá un aviso con los nombres. Puedes añadirlas después con <b>+ Añadir fotos</b>.</li>
 <li>Puedes crear la galería <b>vacía</b> (sin fotos) y subirlas más tarde.</li>
 </ul>`],
+
+['formatos', 'Formatos de archivo (fotos, RAW y vídeos)', `
+<ul>
+<li><b>Fotos normales</b> (JPG, PNG, WEBP, GIF, AVIF, BMP): se reducen y se les graba la marca de agua.</li>
+<li><b>HEIC / HEIF</b> (las fotos del iPhone): tu navegador las convierte a JPG antes de subirlas, así que pueden tardar un poco más. Si alguna variante no se puede convertir, saldrá en el aviso de fotos que no se subieron; en ese caso expórtala a JPG.</li>
+<li><b>RAW</b> (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2…): la web <b>no revela el RAW</b>. Usa la vista previa JPG que el propio archivo lleva dentro (la que ves en la pantalla de la cámara), así que sale <b>sin tu edición</b>. Si quieres que se vea editada, exporta antes a JPG desde Lightroom.</li>
+<li><b>Vídeos</b> (MOV, MP4, M4V, WEBM, AVI…): se suben <b>tal cual</b>, sin reducir y <b>sin marca de agua</b> (solo la miniatura lleva marca). Cuentan como una foto más para el límite del cliente. Máximo 1000 MB por vídeo.</li>
+</ul>
+<p class="warn">Los vídeos ocupan mucho espacio (el almacenamiento gratuito es de 10 GB) y quien tenga el enlace y el PIN podría descargarlos en calidad completa. Que se reproduzcan depende del navegador del cliente: por ejemplo, los vídeos HEVC del iPhone pueden no verse en Chrome de ordenador, y formatos como AVI o MKV a menudo no se reproducen.</p>
+<p class="tip">Si algún archivo no se admite (por ejemplo, un TIFF), saldrá en el aviso de los que no se pudieron subir.</p>`],
 
 ['galeria', 'Dentro de una galería (mapa de la pantalla)', `
 <p>Al hacer clic en una galería ves, de arriba abajo:</p>
@@ -166,7 +176,7 @@ const SECTIONS = [
 <li><b>Tu contraseña</b> es la llave de todo. No la compartas y no la guardes en un ordenador que no sea tuyo. Cierra siempre la sesión en equipos ajenos.</li>
 <li>El <b>enlace + PIN</b> son lo que protege cada galería. Manda cada uno solo a su destinatario.</li>
 <li>Las galerías <b>no aparecen en buscadores</b>: solo se entra con el enlace.</li>
-<li>Los clientes solo ven fotos reducidas y con marca de agua. Los <b>originales no están en la web</b>.</li>
+<li>Los clientes solo ven fotos reducidas y con marca de agua. Los <b>originales de las fotos no están en la web</b> (los vídeos se suben sin reducir).</li>
 <li>La web dificulta descargar o copiar las fotos (bloquea el clic derecho y el arrastrar), pero ninguna web puede impedir del todo una captura de pantalla. Por eso lo importante es la marca de agua y el tamaño reducido.</li>
 <li>Si crees que un enlace se ha filtrado, <b>elimina ese acceso y crea otro</b>: el enlace anterior deja de funcionar al instante.</li>
 </ul>`],
@@ -196,7 +206,7 @@ const SECTIONS = [
 <ul>
 <li>No cobra: tú gestionas los pagos fuera de la web.</li>
 <li>No entrega las fotos finales: tú las envías por tu cuenta.</li>
-<li>No guarda los originales ni permite que el cliente descargue fotos.</li>
+<li>No guarda los originales de las fotos ni permite que el cliente las descargue (los vídeos son la excepción: se suben tal cual).</li>
 <li>No permite editar el límite ni el PIN de un acceso ya creado (hay que eliminarlo y crear otro).</li>
 <li>No envía correos ni mensajes por sí sola: tú pegas el mensaje donde quieras.</li>
 <li>Los clientes no tienen cuenta: entran siempre con enlace (y PIN si lo hay).</li>

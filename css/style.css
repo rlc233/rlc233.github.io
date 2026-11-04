@@ -156,3 +156,8 @@ img{-webkit-user-drag:none}
 .hbody .tip{background:var(--chip)}.hbody .warn{background:#f6e3e3;color:#6b1f1f}
 .gl dt{font-weight:600;margin-top:12px}.gl dd{margin:2px 0 0 0}
 @media(max-width:900px){.errcode{font-size:72px}.hsec summary{padding:16px 18px}.hbody{padding:0 18px 18px}}
+
+/* vídeos */
+.play{position:absolute;left:10px;bottom:10px;width:34px;height:34px;border-radius:50%;background:rgba(28,20,32,.72);color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.play.sm{width:22px;height:22px;font-size:9px;left:4px;bottom:4px}
+.lbback video{max-width:100%;max-height:100%;background:#000}

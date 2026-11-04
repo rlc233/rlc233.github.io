@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import { sb, $, $$, esc, euros, r2Ready, photoUrl, toast, ask, askNumber, showText, numericOnly, openModal, refresh, goto, errorPage } from './lib.js';
 import { watermark } from './watermark.js';
+import { kindOf, extOf, ACCEPT, MAX_VIDEO_MB, videoMime } from './media.js';
 
 export const shell = (inner) => `
 <header class="top"><a class="brand" href="#/">RLC233</a><span class="sub">Panel de administración</span><a class="btn ghost help" href="#/ayuda" title="Ayuda" aria-label="Ayuda">?</a><button class="btn ghost" id="logout">Cerrar sesión</button></header>
@@ -182,12 +183,12 @@ async function enablePush() {
 
 // ---------------- SUBIDA DE FOTOS ----------------
 async function uploadPhotos(galleryId, files, onProgress) {
-  files = [...files].filter((f) => f.type.startsWith('image/'))
+  files = [...files].filter((f) => kindOf(f))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   if (!files.length) return { ok: 0, failed: [] };
   const { data: last } = await sb.from('photos').select('position').eq('gallery_id', galleryId).order('position', { ascending: false }).limit(1);
   const base = last?.length ? last[0].position + 1 : 0;
-  const { data: slots, error } = await sb.functions.invoke('r2-upload', { body: { gallery_id: galleryId, count: files.length } });
+  const { data: slots, error } = await sb.functions.invoke('r2-upload', { body: { gallery_id: galleryId, items: files.map((f) => (kindOf(f) === 'video' ? { video_ext: extOf(f) } : {})) } });
   if (error) throw new Error(await fnError(error));
   const rows = [], failed = [];
   let next = 0, done = 0;
@@ -196,10 +197,18 @@ async function uploadPhotos(galleryId, files, onProgress) {
       const n = next++;
       const f = files[n];
       try {
-        const { blob } = await watermark(f);
+        const isVideo = kindOf(f) === 'video';
+        if (isVideo && f.size > MAX_VIDEO_MB * 1048576) throw new Error('Vídeo demasiado grande');
+        const { blob } = await watermark(f);          // en un vídeo, la miniatura
         const r = await fetch(slots.uploads[n].url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
         if (!r.ok) throw new Error('R2 ' + r.status);
-        rows.push({ gallery_id: galleryId, r2_key: slots.uploads[n].key, filename: f.name, position: base + n });
+        const row = { gallery_id: galleryId, r2_key: slots.uploads[n].key, filename: f.name, position: base + n };
+        if (isVideo) {
+          const rv = await fetch(slots.uploads[n].video_url, { method: 'PUT', headers: { 'Content-Type': videoMime(f) }, body: f });
+          if (!rv.ok) throw new Error('R2 vídeo ' + rv.status);
+          row.video_key = slots.uploads[n].video_key;
+        }
+        rows.push(row);
       } catch (e) {
         console.error(f.name, e);
         failed.push(f.name);
@@ -240,9 +249,9 @@ export function renderNewGallery(app) {
       <div class="w200"><label class="lb" for="gp">Precio foto extra (€)</label><input class="in" id="gp" inputmode="decimal" autocomplete="off" placeholder="Sin extras" value="8"></div></div>
       <p class="muted sm" style="margin:-14px 0 24px">Deja el precio vacío si esta galería no admite fotos extra.</p>
       <span class="lb">Fotos (hasta 500)</span>
-      <label class="drop ${ready ? '' : 'off'}" id="drop"><input type="file" id="gf" accept="image/*" multiple hidden ${ready ? '' : 'disabled'}>
+      <label class="drop ${ready ? '' : 'off'}" id="drop"><input type="file" id="gf" accept="${ACCEPT}" multiple hidden ${ready ? '' : 'disabled'}>
         <b>Arrastra aquí las fotos o elige archivos</b>
-        <span class="muted sm" id="dinfo">${ready ? `Se reducen a ${CONFIG.MAX_SIDE} px y se les graba la marca ${esc(CONFIG.BRAND)} antes de subirse` : 'La subida está desactivada: falta configurar Cloudflare R2 en js/config.js. Puedes crear la galería vacía.'}</span></label>
+        <span class="muted sm" id="dinfo">${ready ? `Fotos (JPG, HEIC, RAW como DNG…) y vídeos. Las fotos se reducen a ${CONFIG.MAX_SIDE} px y llevan la marca ${esc(CONFIG.BRAND)}; los vídeos se suben tal cual` : 'La subida está desactivada: falta configurar Cloudflare R2 en js/config.js. Puedes crear la galería vacía.'}</span></label>
       ${progressHtml}
       <div class="actions end"><span class="muted sm">Los accesos de clientes se crean después, cuando la galería esté lista.</span><button class="btn" id="go">Crear galería</button></div>
     </div>`);
@@ -250,7 +259,7 @@ export function renderNewGallery(app) {
   numericOnly($('#gp'), { decimal: true });
   let files = [];
   const setFiles = (list) => {
-    files = [...list].filter((f) => f.type.startsWith('image/'));
+    files = [...list].filter((f) => kindOf(f));
     $('#dinfo').textContent = files.length ? `${files.length} fotos seleccionadas` : 'No hay fotos válidas';
   };
   $('#gf').onchange = (e) => setFiles(e.target.files);
@@ -282,7 +291,7 @@ export async function renderGalleryAdmin(app, id) {
   bindShell();
   const [g, ph, ac] = await Promise.all([
     sb.from('galleries').select('*').eq('id', id).single(),
-    sb.from('photos').select('id,r2_key,filename,position').eq('gallery_id', id).order('position').limit(1000),
+    sb.from('photos').select('id,r2_key,video_key,filename,position').eq('gallery_id', id).order('position').limit(1000),
     sb.from('access_overview').select('*').eq('gallery_id', id).order('created_at'),
   ]);
   if (g.error) return errorPage(app, '404', 'Galería no encontrada', 'Puede que se haya eliminado.');
@@ -320,11 +329,11 @@ export async function renderGalleryAdmin(app, id) {
     <section class="cd pad" style="margin-top:28px"><div class="rowhead"><h2 class="upper">Fotos</h2>
       <div class="tools"><span class="muted sm" id="phint">${!ready ? 'Subida desactivada: falta configurar R2' : n ? 'Haz clic en una foto para verla en grande' : ''}</span>
       ${n ? `<button class="btn ghost sm" id="trash"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg> Eliminar fotos</button>` : ''}
-      <label class="btn ghost sm ${ready ? '' : 'off'}">+ Añadir fotos<input type="file" id="addf" accept="image/*" multiple hidden ${ready ? '' : 'disabled'}></label></div></div>
+      <label class="btn ghost sm ${ready ? '' : 'off'}">+ Añadir fotos<input type="file" id="addf" accept="${ACCEPT}" multiple hidden ${ready ? '' : 'disabled'}></label></div></div>
       <div class="selbar" id="selbar" hidden><span id="selcount">0 seleccionadas</span>
         <button class="btn ghost sm" id="selall">Seleccionar todas</button><button class="btn ghost sm" id="selcancel">Cancelar</button><button class="btn sm alert" id="seldel" disabled>Eliminar</button></div>
       ${progressHtml}
-      <div class="pgrid">${photos.map((p) => `<button class="pth" data-id="${p.id}" data-key="${esc(p.r2_key)}" title="${esc(p.filename || '')}">${ready ? `<img src="${esc(photoUrl(p.r2_key))}" alt="" loading="lazy">` : esc(p.filename || '')}<span class="ck">✓</span></button>`).join('') || '<p class="muted">Aún no hay fotos.</p>'}</div>
+      <div class="pgrid">${photos.map((p) => `<button class="pth" data-id="${p.id}" data-key="${esc(p.r2_key)}" title="${esc(p.filename || '')}">${ready ? `<img src="${esc(photoUrl(p.r2_key))}" alt="" loading="lazy">` : esc(p.filename || '')}${p.video_key ? '<span class="play">▶</span>' : ''}<span class="ck">✓</span></button>`).join('') || '<p class="muted">Aún no hay fotos.</p>'}</div>
     </section>`;
 
   const reload = () => renderGalleryAdmin(app, id);
@@ -417,7 +426,7 @@ export async function renderGalleryAdmin(app, id) {
   $('#delg').onclick = async () => {
     if (!(await ask(`¿Eliminar la galería "${gal.name}" con sus ${n} fotos, accesos y selecciones? No se puede deshacer.`, { ok: 'Eliminar galería' }))) return;
     try {
-      await r2Delete(photos.map((p) => p.r2_key));
+      await r2Delete(photos.flatMap((p) => [p.r2_key, p.video_key].filter(Boolean)));
       const { error } = await sb.from('galleries').delete().eq('id', id);
       if (error) throw error;
       goto('#/');
@@ -441,7 +450,7 @@ export async function renderGalleryAdmin(app, id) {
       const p = photos[k];
       back.innerHTML = `<button class="lbc" data-c="1" aria-label="Cerrar">×</button>
         <button class="lbn prev" data-n="-1" aria-label="Anterior">‹</button>
-        ${ready ? `<img src="${esc(photoUrl(p.r2_key))}" alt="">` : `<p style="color:#fff">${esc(p.filename || '')}</p>`}
+        ${!ready ? `<p style="color:#fff">${esc(p.filename || '')}</p>` : p.video_key ? `<video src="${esc(photoUrl(p.video_key))}" poster="${esc(photoUrl(p.r2_key))}" controls playsinline></video>` : `<img src="${esc(photoUrl(p.r2_key))}" alt="">`}
         <button class="lbn next" data-n="1" aria-label="Siguiente">›</button>
         <div class="lbfoot"><span>${k + 1} / ${photos.length} · ${esc(p.filename || '')}</span></div>`;
     };
@@ -494,7 +503,7 @@ export async function renderGalleryAdmin(app, id) {
       if (!(await ask(`¿Eliminar ${chosen.length} foto${chosen.length === 1 ? '' : 's'}? También se quitarán de las selecciones de los clientes. No se puede deshacer.`, { ok: 'Eliminar' }))) return;
       $('#seldel').disabled = true;
       try {
-        await r2Delete(chosen.map((p) => p.r2_key));
+        await r2Delete(chosen.flatMap((p) => [p.r2_key, p.video_key].filter(Boolean)));
         for (let j = 0; j < chosen.length; j += 100) {
           const { error } = await sb.from('photos').delete().in('id', chosen.slice(j, j + 100).map((p) => p.id));
           if (error) throw error;

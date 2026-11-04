@@ -11,6 +11,7 @@ export async function renderClient(app, token, preview = false) {
   let lbIdx = -1, lbList = null;            // lbList: null = fotos de la página; si no, lista de elegidas
   let accessId = null, galleryId = null;
   const selected = new Map();               // photo_id -> r2_key
+  const vk = new Map();                     // photo_id -> clave del vídeo (si es un vídeo)
 
   // Protección básica: sin menú contextual ni arrastrar
   app.oncontextmenu = (e) => e.preventDefault();
@@ -38,16 +39,16 @@ export async function renderClient(app, token, preview = false) {
         const r = await sb.rpc('client_selected', { p_token: token, p_pin: pin });
         return r.data?.photos || [];
       }
-      const { data } = await sb.from('selections').select('photo_id, photos(r2_key, position)').eq('access_id', accessId);
+      const { data } = await sb.from('selections').select('photo_id, photos(r2_key, video_key, position)').eq('access_id', accessId);
       return (data || []).filter((r) => r.photos).sort((x, y) => x.photos.position - y.photos.position)
-        .map((r) => ({ id: r.photo_id, r2_key: r.photos.r2_key }));
+        .map((r) => ({ id: r.photo_id, r2_key: r.photos.r2_key, video_key: r.photos.video_key }));
     },
     async photos(p) {
       if (!preview) {
         const { data, error } = await sb.rpc('client_photos', { p_token: token, p_pin: pin, p_page: p, p_size: PAGE });
         return error || data.error ? null : data;
       }
-      const { data, count, error } = await sb.from('photos').select('id, r2_key, position', { count: 'exact' })
+      const { data, count, error } = await sb.from('photos').select('id, r2_key, video_key, position', { count: 'exact' })
         .eq('gallery_id', galleryId).order('position').order('id').range((p - 1) * PAGE, p * PAGE - 1);
       return error ? null : { total: count ?? 0, photos: data };
     },
@@ -76,7 +77,7 @@ export async function renderClient(app, token, preview = false) {
     info = data;
     closed = data.access.submitted;
     selected.clear();
-    (await api.selected()).forEach((p) => selected.set(p.id, p.r2_key));
+    (await api.selected()).forEach((p) => { selected.set(p.id, p.r2_key); if (p.video_key) vk.set(p.id, p.video_key); });
     buildLayout();
     await loadPage(1);
   }
@@ -109,7 +110,7 @@ export async function renderClient(app, token, preview = false) {
       const r = e.target.closest('[data-rm]');
       if (r) return toggle(r.dataset.rm);
       const v = e.target.closest('[data-view]');
-      if (v) return showLb(parseInt(v.dataset.view, 10), [...selected].map(([id, r2_key]) => ({ id, r2_key })));
+      if (v) return showLb(parseInt(v.dataset.view, 10), [...selected].map(([id, r2_key]) => ({ id, r2_key, video_key: vk.get(id) })));
       if (e.target.closest('#send')) submit();
     };
     $('#mbar').onclick = () => $('#side').scrollIntoView({ behavior: 'smooth' });
@@ -127,6 +128,7 @@ export async function renderClient(app, token, preview = false) {
     const data = await api.photos(p);
     if (!data) return toast('No se han podido cargar las fotos');
     page = p; total = data.total; photos = data.photos;
+    photos.forEach((x) => { if (x.video_key) vk.set(x.id, x.video_key); });
     paintGrid(); paintPager();
   }
 
@@ -138,7 +140,7 @@ export async function renderClient(app, token, preview = false) {
       return;
     }
     $('#grid').innerHTML = photos.map((p, i) => `<div class="tile" data-id="${p.id}">
-      <button class="timg" data-open="${i}" aria-label="Ver la foto ${(page - 1) * PAGE + i + 1} en grande"><img src="${esc(photoUrl(p.r2_key))}" alt="Foto ${(page - 1) * PAGE + i + 1}" draggable="false" loading="lazy"></button>
+      <button class="timg" data-open="${i}" aria-label="Ver la foto ${(page - 1) * PAGE + i + 1} en grande"><img src="${esc(photoUrl(p.r2_key))}" alt="Foto ${(page - 1) * PAGE + i + 1}" draggable="false" loading="lazy">${p.video_key ? '<span class="play">▶</span>' : ''}</button>
       ${closed ? (selected.has(p.id) ? '<span class="badge on">✓</span>' : '') : `<button class="badge ${selected.has(p.id) ? 'on' : ''}" data-tog="${p.id}" aria-label="Elegir esta foto">${selected.has(p.id) ? '✓' : '+'}</button>`}</div>`).join('');
   }
 
@@ -175,7 +177,7 @@ export async function renderClient(app, token, preview = false) {
     $('#mbar').hidden = closed;
     $('#side').innerHTML = `<h2 class="serif">Mis fotos</h2>
       <p class="muted sm">${closed ? 'Selección enviada' : preview ? 'Toca una foto para verla en grande' : 'Toca una foto para verla en grande · quita con la ×'}</p>
-      <div class="sgrid">${[...selected].map(([id, key], i) => `<div class="sth"><button class="sthb" data-view="${i}" aria-label="Ver foto en grande"><img src="${esc(photoUrl(key))}" alt="" draggable="false"></button>${readOnly ? '' : `<button class="x" data-rm="${id}" aria-label="Quitar foto">×</button>`}</div>`).join('') || '<p class="muted sm" style="grid-column:1/-1">Todavía no has elegido ninguna.</p>'}</div>
+      <div class="sgrid">${[...selected].map(([id, key], i) => `<div class="sth"><button class="sthb" data-view="${i}" aria-label="Ver foto en grande"><img src="${esc(photoUrl(key))}" alt="" draggable="false">${vk.has(id) ? '<span class="play sm">▶</span>' : ''}</button>${readOnly ? '' : `<button class="x" data-rm="${id}" aria-label="Quitar foto">×</button>`}</div>`).join('') || '<p class="muted sm" style="grid-column:1/-1">Todavía no has elegido ninguna.</p>'}</div>
       <div class="sum"><div><span>Incluidas</span><b>${Math.min(count, max)} / ${max}</b></div>
       ${a.allow_extras ? `<div><span>Extras (${euros(price)} c/u)</span><b>${extras} × ${euros(price)} = ${euros(extras * price)}</b></div>` : ''}</div>
       ${readOnly ? '' : `<button class="btn full" id="send" ${count ? '' : 'disabled'}>Enviar mi selección</button><p class="muted sm c">Al enviar, la selección queda cerrada</p>`}`;
@@ -244,7 +246,7 @@ export async function renderClient(app, token, preview = false) {
     const canPick = !closed && !preview;
     $('#lbx').innerHTML = `<div class="lbback noprot"><button class="lbc" data-c="1" aria-label="Cerrar">×</button>
       <button class="lbn prev" data-n="-1" aria-label="Anterior">‹</button>
-      <img src="${esc(photoUrl(p.r2_key))}" alt="" draggable="false">
+      ${p.video_key ? `<video src="${esc(photoUrl(p.video_key))}" poster="${esc(photoUrl(p.r2_key))}" controls playsinline controlsList="nodownload" disablePictureInPicture></video>` : `<img src="${esc(photoUrl(p.r2_key))}" alt="" draggable="false">`}
       <button class="lbn next" data-n="1" aria-label="Siguiente">›</button>
       <div class="lbfoot"><span>${label}</span>${canPick ? `<button class="btn ${on ? '' : 'light'}" data-s="1">${on ? '✓ Elegida · quitar' : 'Elegir esta foto'}</button>` : ''}</div></div>`;
   }

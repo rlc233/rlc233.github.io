@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { kindOf, toSource, videoSource } from './media.js';
 
 // Ajustes de la marca de agua (súbelos para más marca, bájalos para menos)
 const WM = {
@@ -12,7 +13,7 @@ const WM = {
 
 // Reduce la foto y le graba la marca de agua en mosaico (queda dentro de la imagen).
 export async function watermark(file) {
-  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const bmp = kindOf(file) === 'video' ? await videoSource(file) : await toSource(file);
   const scale = Math.min(1, CONFIG.MAX_SIDE / Math.max(bmp.width, bmp.height));
   const w = Math.round(bmp.width * scale);
   const h = Math.round(bmp.height * scale);
