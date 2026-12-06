@@ -9,6 +9,7 @@ export async function renderClient(app, token, preview = false) {
   let pin = preview ? null : (sessionStorage.getItem(pinKey) || null);
   let info, page = 1, total = 0, photos = [], closed = false, busy = false;
   let lbIdx = -1, lbList = null;            // lbList: null = fotos de la página; si no, lista de elegidas
+  let pageRequest = null, lbPending = null, lbRetry = 0;
   let accessId = null, galleryId = null;
   const selected = new Map();               // photo_id -> r2_key
   const vk = new Map();                     // photo_id -> clave del vídeo (si es un vídeo)
@@ -46,7 +47,7 @@ export async function renderClient(app, token, preview = false) {
     async photos(p) {
       if (!preview) {
         const { data, error } = await sb.rpc('client_photos', { p_token: token, p_pin: pin, p_page: p, p_size: PAGE });
-        return error || data.error ? null : data;
+        return error || !data || data.error ? null : data;
       }
       const { data, count, error } = await sb.from('photos').select('id, r2_key, video_key, position', { count: 'exact' })
         .eq('gallery_id', galleryId).order('position').order('id').range((p - 1) * PAGE, p * PAGE - 1);
@@ -124,12 +125,28 @@ export async function renderClient(app, token, preview = false) {
     paintAll();
   }
 
-  async function loadPage(p) {
-    const data = await api.photos(p);
-    if (!data) return toast('No se han podido cargar las fotos');
+  async function fetchPage(p) {
+    try {
+      const data = await api.photos(p);
+      return Array.isArray(data?.photos) ? data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function applyPage(p, data) {
     page = p; total = data.total; photos = data.photos;
     photos.forEach((x) => { if (x.video_key) vk.set(x.id, x.video_key); });
     paintGrid(); paintPager();
+  }
+
+  async function loadPage(p) {
+    const request = pageRequest = {};
+    const data = await fetchPage(p);
+    if (pageRequest !== request || !app.contains($('#lbx'))) return;
+    pageRequest = null;
+    if (!data) return toast('No se han podido cargar las fotos');
+    applyPage(p, data);
   }
 
   function paintAll() { paintGrid(); paintPager(); paintSide(); }
@@ -237,7 +254,12 @@ export async function renderClient(app, token, preview = false) {
   // ---- visor grande (fotos de la página, o las elegidas desde "Mis fotos")
   const lbItems = () => lbList || photos;
   function showLb(i, list) {
-    if (list !== undefined) lbList = list;
+    if (list !== undefined) {
+      // Opening the viewer supersedes any grid request started in the background.
+      pageRequest = lbPending = null;
+      lbRetry = 0;
+      lbList = list;
+    }
     lbIdx = i;
     const items = lbItems(), p = items[i];
     if (!p) return closeLb();
@@ -248,21 +270,50 @@ export async function renderClient(app, token, preview = false) {
       <button class="lbn prev" data-n="-1" aria-label="Anterior">‹</button>
       ${p.video_key ? `<video src="${esc(photoUrl(p.video_key))}" poster="${esc(photoUrl(p.r2_key))}" controls playsinline controlsList="nodownload" disablePictureInPicture></video>` : `<img src="${esc(photoUrl(p.r2_key))}" alt="" draggable="false">`}
       <button class="lbn next" data-n="1" aria-label="Siguiente">›</button>
+      <div id="lb-notice" hidden style="position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:72px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:#fff">
+        <span id="lb-status" role="status"></span><button type="button" class="btn sm" data-retry hidden>Reintentar</button>
+      </div>
       <div class="lbfoot"><span>${label}</span>${canPick ? `<button class="btn ${on ? '' : 'light'}" data-s="1">${on ? '✓ Elegida · quitar' : 'Elegir esta foto'}</button>` : ''}</div></div>`;
+    renderLbNotice();
   }
-  function closeLb() { lbIdx = -1; lbList = null; $('#lbx').innerHTML = ''; }
+
+  function renderLbNotice() {
+    const notice = $('#lb-notice');
+    notice.hidden = !lbPending && !lbRetry;
+    $('#lb-status').textContent = lbPending ? 'Cargando fotos…' : lbRetry ? 'No se pudieron cargar las fotos.' : '';
+    $('[data-retry]', notice).hidden = !lbRetry || !!lbPending;
+  }
+
+  function closeLb() {
+    lbIdx = -1; lbList = lbPending = null; lbRetry = 0;
+    $('#lbx').innerHTML = '';
+  }
   async function lbMove(d) {
+    if (lbIdx < 0 || lbPending || (d !== -1 && d !== 1)) return;
     const items = lbItems();
     if (lbList) return showLb((lbIdx + d + items.length) % items.length);
     const j = lbIdx + d;
-    if (j >= 0 && j < photos.length) return showLb(j);
+    if (j >= 0 && j < photos.length) { lbRetry = 0; return showLb(j); }
     const np = page + d;
     if (np < 1 || np > Math.ceil(total / PAGE)) return;
-    await loadPage(np);
+    const viewer = $('#lbx');
+    const request = lbPending = {};
+    renderLbNotice();
+    const data = await fetchPage(np);
+    if (lbPending !== request || !app.contains(viewer) || viewer !== $('#lbx')) return;
+    lbPending = null;
+    if (!data?.photos.length) {
+      lbRetry = d;
+      renderLbNotice();
+      return;
+    }
+    lbRetry = 0;
+    applyPage(np, data);
     showLb(d > 0 ? 0 : photos.length - 1);
   }
   function lbClick(e) {
     if (e.target.closest('[data-c]') || e.target.classList.contains('lbback')) return closeLb();
+    if (e.target.closest('[data-retry]')) return lbMove(lbRetry);
     const n = e.target.closest('[data-n]');
     if (n) return lbMove(parseInt(n.dataset.n, 10));
     if (e.target.closest('[data-s]')) toggle(lbItems()[lbIdx].id);
