@@ -253,6 +253,13 @@ export async function renderClient(app, token, preview = false) {
 
   // ---- visor grande (fotos de la página, o las elegidas desde "Mis fotos")
   const lbItems = () => lbList || photos;
+  const lbCanMove = (d) => {
+    if (lbIdx < 0 || (d !== -1 && d !== 1)) return false;
+    if (lbList) return true; // "Mis fotos" mantiene la navegación circular.
+    const target = (page - 1) * PAGE + lbIdx + d;
+    return target >= 0 && target < total;
+  };
+  const lbDisabled = (d) => lbCanMove(d) ? '' : ' disabled style="opacity:.45;cursor:default"';
   function showLb(i, list) {
     if (list !== undefined) {
       // Opening the viewer supersedes any grid request started in the background.
@@ -267,9 +274,9 @@ export async function renderClient(app, token, preview = false) {
     const label = lbList ? `${i + 1} / ${items.length}` : `${(page - 1) * PAGE + i + 1} / ${total}`;
     const canPick = !closed && !preview;
     $('#lbx').innerHTML = `<div class="lbback noprot"><button class="lbc" data-c="1" aria-label="Cerrar">×</button>
-      <button class="lbn prev" data-n="-1" aria-label="Anterior">‹</button>
+      <button class="lbn prev" data-n="-1" aria-label="Anterior"${lbDisabled(-1)}>‹</button>
       ${p.video_key ? `<video src="${esc(photoUrl(p.video_key))}" poster="${esc(photoUrl(p.r2_key))}" controls playsinline controlsList="nodownload" disablePictureInPicture></video>` : `<img src="${esc(photoUrl(p.r2_key))}" alt="" draggable="false">`}
-      <button class="lbn next" data-n="1" aria-label="Siguiente">›</button>
+      <button class="lbn next" data-n="1" aria-label="Siguiente"${lbDisabled(1)}>›</button>
       <div id="lb-notice" hidden style="position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:72px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:#fff">
         <span id="lb-status" role="status"></span><button type="button" class="btn sm" data-retry hidden>Reintentar</button>
       </div>
@@ -289,7 +296,7 @@ export async function renderClient(app, token, preview = false) {
     $('#lbx').innerHTML = '';
   }
   async function lbMove(d) {
-    if (lbIdx < 0 || lbPending || (d !== -1 && d !== 1)) return;
+    if (lbPending || !lbCanMove(d)) return;
     const items = lbItems();
     if (lbList) return showLb((lbIdx + d + items.length) % items.length);
     const j = lbIdx + d;
