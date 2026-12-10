@@ -111,7 +111,7 @@ export async function renderClient(app, token, preview = false) {
       const r = e.target.closest('[data-rm]');
       if (r) return toggle(r.dataset.rm);
       const v = e.target.closest('[data-view]');
-      if (v) return showLb(parseInt(v.dataset.view, 10), [...selected].map(([id, r2_key]) => ({ id, r2_key, video_key: vk.get(id) })));
+      if (v) return showLb(parseInt(v.dataset.view, 10), selectedPhotos());
       if (e.target.closest('#send')) submit();
     };
     $('#mbar').onclick = () => $('#side').scrollIntoView({ behavior: 'smooth' });
@@ -225,7 +225,20 @@ export async function renderClient(app, token, preview = false) {
     }
     paintTile(id);
     paintSide();
-    if (lbIdx >= 0) showLb(lbIdx);
+    if (lbIdx < 0) return;
+    if (lbList && !data.selected) {
+      const currentId = lbList[lbIdx]?.id;
+      lbList = selectedPhotos();
+      if (!lbList.length) {
+        closeLb();
+        ($('#grid [data-open]') || $('#mbar')).focus();
+        return;
+      }
+      const current = lbList.findIndex((p) => p.id === currentId);
+      // If the visible photo was removed, its successor takes its place (wrapping at the end).
+      return showLb(current >= 0 ? current : lbIdx % lbList.length);
+    }
+    showLb(lbIdx);
   }
 
   async function submit() {
@@ -252,6 +265,7 @@ export async function renderClient(app, token, preview = false) {
   }
 
   // ---- visor grande (fotos de la página, o las elegidas desde "Mis fotos")
+  const selectedPhotos = () => [...selected].map(([id, r2_key]) => ({ id, r2_key, video_key: vk.get(id) }));
   const lbItems = () => lbList || photos;
   const lbCanMove = (d) => {
     if (lbIdx < 0 || (d !== -1 && d !== 1)) return false;
